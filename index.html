@@ -535,13 +535,13 @@ function genFloor(f) {
 // 大きな画面（PC）では描く画素数に上限をつけて軽くする（画面いっぱいに引きのばして表示）
 const BIG = innerWidth * innerHeight > 1.2e6;
 const renderer = new THREE.WebGLRenderer({ antialias: !BIG, powerPreference: 'high-performance' });
-function pixelRatio() { return Math.min(devicePixelRatio, 1.5, Math.sqrt(1.1e6 / (innerWidth * innerHeight))); }
+function pixelRatio() { return Math.min(devicePixelRatio, 1.5, Math.sqrt(0.85e6 / (innerWidth * innerHeight))); }
 renderer.setPixelRatio(pixelRatio());
 $('stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#dfeef0');
-scene.fog = new THREE.Fog('#dfeef0', 24, 52);   // 遠くは霧で消える（その先は描かない）
-const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 56);
+scene.fog = new THREE.Fog('#dfeef0', 20, 44);   // 遠くは霧で消える（その先は描かない）
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 48);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x9aaebb, 0.95));
 const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(20, 40, 10); scene.add(sun);
 function resize() { renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
@@ -834,7 +834,41 @@ function makeHuman(o) {
   const sw = o.real ? 0.285 : 0.33, AL = arm(-sw, -1), AR = arm(sw, 1);
   u.legL = L.hip; u.legR = R.hip; u.kneeL = L.knee; u.kneeR = R.knee;
   u.armL = AL.s; u.armR = AR.s; u.elL = AL.el; u.elR = AR.el;
+  if (!o.real) {
+    // 遠くにいるときは、手足をまとめた1つの形で描く（軽くするため）
+    u.rig = g.children.slice();
+    const low = new THREE.Mesh(lowTpl(t, sw), MAT); low.visible = false; g.add(low); u.low = low;
+  }
   return g;
+}
+function setLow(g, on) {
+  const u = g.userData;
+  if (!u.low || u.isLow === on) return;
+  u.isLow = on; u.low.visible = on;
+  for (const c of u.rig) c.visible = !on;
+}
+// 立ち姿のまま、体・脚・腕をひとつの形にまとめる（色はそのまま）
+function lowTpl(t, sw) {
+  if (t.low) return t.low;
+  const parts = [[t.body, new THREE.Matrix4()]];
+  for (const [x, shin] of [[-0.12, t.shinL], [0.12, t.shinR]]) {
+    parts.push([t.thigh, new THREE.Matrix4().makeTranslation(x, 1.05, 0)], [shin, new THREE.Matrix4().makeTranslation(x, 0.55, 0)]);
+  }
+  for (const [x, side] of [[-sw, -1], [sw, 1]]) {
+    const ms = new THREE.Matrix4().makeTranslation(x, 1.8, 0).multiply(new THREE.Matrix4().makeRotationZ(side * 0.08));
+    parts.push([t.up, ms.clone()], [t.fa, ms.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.42, 0)).multiply(new THREE.Matrix4().makeRotationX(-0.15))]);
+  }
+  const P = [], N = [], C = [];
+  for (const [geo, m] of parts) {
+    const gg = geo.index ? geo.toNonIndexed() : geo.clone(); gg.applyMatrix4(m);
+    P.push(...gg.attributes.position.array); N.push(...gg.attributes.normal.array);
+    if (gg.attributes.color) C.push(...gg.attributes.color.array); else for (let i = 0; i < gg.attributes.position.count; i++) C.push(1, 1, 1);
+    gg.dispose();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.computeBoundingSphere();
+  return (t.low = g);
 }
 function animLimbs(g, ph, amt) {
   const u = g.userData;
@@ -915,9 +949,17 @@ function rifleCrutch(x) {
   // スリング（ベルト）
   const sl = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.72, 0.03), lm('#3b3a33')); sl.position.set(0.06, -0.62, -0.06); sl.rotation.x = 0.12; p.add(sl);
   const flash = at(new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffd23f' })), 0, -1.9, 0);
-  flash.visible = false; p.add(flash); p.userData.flash = flash;
+  flash.visible = false;
+  // 細かい部品をひとつの形にまとめて描く（部品ごとに描くと重いので）
+  p.updateMatrixWorld(true);
+  const mg = new Merger(), inv = new THREE.Matrix4().copy(p.matrixWorld).invert();
+  p.traverse(o => { if (o.isMesh) mg.add(o.geometry, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), '#' + o.material.color.getHexString()); });
+  for (const c of p.children.slice()) p.remove(c);
+  p.add(new THREE.Mesh(mg.geo(), CRUTCH_MAT));
+  p.add(flash); p.userData.flash = flash;
   return p;
 }
+const CRUTCH_MAT = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40, specular: 0x333333 });
 function makePlayer() {
   const g = makeHuman(PLAYER_LOOK), u = g.userData;
   g.scale.setScalar(0.8);   // 子ども（大人よりひとまわり小さい）
@@ -2546,7 +2588,9 @@ function update(dt) {
   for (const e of ents) {
     // 霧の向こう（遠く）の人は描かない
     const fd = Math.abs(e.pos.x - P.pos.x) + Math.abs(e.pos.z - P.pos.z);
-    e.g.visible = fd < 62;
+    e.g.visible = fd < 54;
+    // 少し離れた人は、手足を動かさない1つの形で描く（倒れている・寝ている・座っている人はそのまま）
+    setLow(e.g, e.g.visible && fd > 22 && !e.wheel && (e.mode === 'chase' || e.mode === 'wander' || e.mode === 'loop' || e.mode === 'stand' || e.mode === 'stun' || e.mode === 'charge'));
     updEnt(e, dt);
     if (e.wheel && e.mode !== 'fly' && e.mode !== 'down' && e.mode !== 'getup') { sitPose(e.g); e.g.position.y = -0.3; }
     updateMark(e);
