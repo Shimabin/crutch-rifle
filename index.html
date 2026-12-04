@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>松葉杖ライフル</title>
 <meta name="description" content="松葉杖が銃になった少年が、看護師や医者の大群から逃げて病院を脱出するブラウザゲーム。">
 <meta property="og:title" content="松葉杖ライフル">
@@ -13,7 +13,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&display=swap&text=%E6%9D%BE%E8%91%89%E6%9D%96%E3%83%A9%E3%82%A4%E3%83%95%E3%83%AB" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#dfeef0;font-family:"Hiragino Maru Gothic ProN","Rounded Mplus 1c",system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#dfeef0;font-family:"Hiragino Maru Gothic ProN","Rounded Mplus 1c",system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+*{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button,a{touch-action:manipulation}
+img,video,canvas,svg{-webkit-user-drag:none;user-select:none;pointer-events:auto}
+input{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 #stage{position:fixed;inset:0}
 #stage canvas{display:block}
 .hud{position:fixed;left:10px;top:10px;color:#234;font-size:14px;background:rgba(255,255,255,.82);border-radius:12px;padding:7px 12px;line-height:1.5;max-width:60vw}
@@ -1085,9 +1089,9 @@ function buildFloor(f) {
       continue;
     }
     if (c === 'S') {
-      const h = 1.0 + ((x + z) % 2) * 0.8;
-      st.add(BOX, mtx(X, h / 2, Z, 0, 0, 0, CS, h, CS), '#b9b2a4');
-      st.add(BOX, mtx(X, h + 0.02, Z, 0, 0, 0, CS, 0.04, CS * 0.3), '#e6dfcf');
+      // 上の階へ続く階段の場所（通れない）：ほかと同じ普通の壁にする
+      st.add(BOX, mtx(X, WH / 2, Z, 0, 0, 0, CS, WH, CS), WALL);
+      st.add(BOX, mtx(X, 1.2, Z, 0, 0, 0, CS + 0.02, 0.18, CS + 0.02), LINE);
       continue;
     }
     if (c === 'D') {
@@ -1993,6 +1997,22 @@ function loadFloor(f) {
 }
 
 // ================= 入力 =================
+// スマホで、長押しのメニュー・文字選択・ダブルタップやピンチでの拡大が起きないようにする（名前の入力欄だけは普通に使える）
+{
+  const isInput = t => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+  addEventListener('contextmenu', e => { if (!isInput(e.target)) e.preventDefault(); });
+  addEventListener('selectstart', e => { if (!isInput(e.target)) e.preventDefault(); });
+  addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) addEventListener(ev, e => e.preventDefault(), { passive: false });
+  addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  let lastTouch = 0;
+  addEventListener('touchend', e => {
+    const now = Date.now(), t = e.target;
+    // すばやい2回目のタップで拡大されないように（ボタンや入力欄は普通に押せるように除外）
+    if (now - lastTouch < 350 && !(t.closest && t.closest('button,a,input,.btn,#joy'))) e.preventDefault();
+    lastTouch = now;
+  }, { passive: false });
+}
 const keys = {};
 const joy = { x: 0, y: 0 };
 addEventListener('keydown', e => {
@@ -2889,7 +2909,7 @@ function updEnt(e, dt) {
 // ================= HUD・ミニマップ =================
 const mini = $('mini'), mx = mini.getContext('2d');
 let MS = 2.5;
-const MCOL = { 'H': '#dfcaa6', '#': '#7d8f99', 'V': '#b7d8a8', 'G': '#a7c7d6', 'S': '#9aa0a6', 'C': '#b9a27a', 'K': '#a99a85', 'D': '#2f6fb3', 'E': '#3fcf6e', 'O': '#c6cbd0', 'F': '#59646b' };
+const MCOL = { 'H': '#dfcaa6', '#': '#7d8f99', 'V': '#b7d8a8', 'G': '#a7c7d6', 'S': '#7d8f99', 'C': '#b9a27a', 'K': '#a99a85', 'D': '#2f6fb3', 'E': '#3fcf6e', 'O': '#c6cbd0', 'F': '#59646b' };
 function drawHud() {
   $('hp').textContent = '❤'.repeat(Math.max(0, P.hp)) + '♡'.repeat(Math.max(0, 5 - P.hp));
   $('ammo').innerHTML = Array.from({ length: P.maxAmmo }, (_, i) => `<span class="${i < P.ammo ? '' : 'e'}"></span>`).join('') + (P.reload > 0 ? `<span class="n">充填中 ${P.reload.toFixed(1)}秒</span>` : `<span class="n">残り${P.ammo}/${P.maxAmmo}</span>`);
