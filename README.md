@@ -16,8 +16,8 @@
 | `index.html` | ゲーム本体（three.js を CDN から読み込み） |
 | `title.mp4` | タイトル画面のプレイ動画 |
 | `howto.jpg` | 遊びかた画面の画像 |
-| `sfx/` | 効果音・BGM |
-| `ranking/worker.js` | ランキング用の Cloudflare Worker（GitHub には置かなくても動く） |
+| `*.mp3` | 効果音・BGM（index.html と同じ場所に置く） |
+| （別ファイル）`worker.js` | ランキング用の Cloudflare Worker（GitHub には置かない） |
 
 ## GitHub Pages での公開
 
@@ -31,7 +31,7 @@
 
 1. Cloudflare のダッシュボード → **Storage & Databases → KV** →「Create」で名前空間を作る（名前は `crutch-rank` など何でもよい）
 2. **Workers & Pages** →「Create」→「Create Worker」→ 名前を付けて（例：`crutch-rank`）Deploy
-3. できた Worker の「Edit code」を開き、中身を全部消して `ranking/worker.js` を貼り付けて Deploy
+3. できた Worker の「Edit code」を開き、中身を全部消して `worker.js` を貼り付けて Deploy
 4. Worker の **Settings → Bindings** →「Add」→「KV namespace」で、
    - Variable name：`RANK`
    - KV namespace：1 で作ったもの
