@@ -2039,10 +2039,10 @@ function audioInit() {
   } catch (e) { AC = null; }
 }
 // 銃の効果音（もらった音源）：発射＝撃つ・ジャンプのとき、弾倉セット＝充填完了・弾を拾ったとき
-const SFX = { shot: { url: 'sfx/shot.mp3', vol: 0.18 }, reload: { url: 'sfx/reload.mp3', vol: 0.3 }, scream_m: { url: 'sfx/scream_m.mp3', vol: 0.22 }, scream_f: { url: 'sfx/scream_f.mp3', vol: 0.22 }, clear: { url: 'sfx/clear.mp3', vol: 0.4 }, winBgm: { url: 'sfx/win_bgm.mp3', vol: 0.35 } };
+const SFX = { shot: { url: 'shot.mp3', vol: 0.18 }, reload: { url: 'reload.mp3', vol: 0.3 }, scream_m: { url: 'scream_m.mp3', vol: 0.22 }, scream_f: { url: 'scream_f.mp3', vol: 0.22 }, clear: { url: 'clear.mp3', vol: 0.4 }, winBgm: { url: 'win_bgm.mp3', vol: 0.35 } };
 // sfx フォルダに無ければ、同じ場所（index.html の横）も探す（GitHub にフォルダなしで上げても鳴るように）
 const getAudio = u => fetch(u).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
-for (const k in SFX) SFX[k].raw = typeof fetch !== 'function' ? null : getAudio(SFX[k].url).then(a => a || getAudio(SFX[k].url.replace(/^sfx\//, '')));
+for (const k in SFX) SFX[k].raw = typeof fetch !== 'function' ? null : getAudio(SFX[k].url).then(a => a || getAudio('sfx/' + SFX[k].url));
 // クリア後の音楽：ジングルが鳴り終わってから流し、結果画面のあいだループ。もう一度遊ぶと止まる
 let bgmSrc = null;
 function playWinBgm(delay) {
@@ -2291,7 +2291,7 @@ function knock(e, dir, power, side) {
 }
 function jump() {
   if (P.air || P.shootT > 0) return;
-  if (P.chain >= 3) return;   // 3回跳んだら、杖で1歩進むまで跳べない
+  if (P.chain >= 3) return;   // 3回跳んだら、着地から0.7秒（杖で1歩分）たつまで跳べない
   if (!canShoot()) return;
   P.chain++;
   P.stepT = -1;
@@ -2472,6 +2472,8 @@ function update(dt) {
     }
   }
   if (!P.air && P.chainT > 0) P.chainT -= dt;
+  // 3回跳んだあとは、歩かなくても着地から0.7秒たてばまた跳べる（杖で1歩進んでもリセット）
+  if (!P.air && P.chain >= 3) { P.chainWait = (P.chainWait || 0) + dt; if (P.chainWait >= 0.7) { P.chain = 0; P.chainWait = 0; } } else P.chainWait = 0;
   if (P.jumpCool > 0) P.jumpCool -= dt;
   // リハビリ室：中にいる間は見つからない。出てからも3秒間は気づかれない（撃つとバレる）
   const wasBlending = blending;
