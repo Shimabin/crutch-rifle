@@ -532,16 +532,19 @@ function genFloor(f) {
 }
 
 // ================= three.js =================
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));   // 高解像度の画面でも重くなりすぎないように
+// 大きな画面（PC）では描く画素数に上限をつけて軽くする（画面いっぱいに引きのばして表示）
+const BIG = innerWidth * innerHeight > 1.2e6;
+const renderer = new THREE.WebGLRenderer({ antialias: !BIG, powerPreference: 'high-performance' });
+function pixelRatio() { return Math.min(devicePixelRatio, 1.5, Math.sqrt(1.1e6 / (innerWidth * innerHeight))); }
+renderer.setPixelRatio(pixelRatio());
 $('stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#dfeef0');
-scene.fog = new THREE.Fog('#dfeef0', 30, 75);
-const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 110);
+scene.fog = new THREE.Fog('#dfeef0', 24, 52);   // 遠くは霧で消える（その先は描かない）
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 56);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x9aaebb, 0.95));
 const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(20, 40, 10); scene.add(sun);
-function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() { renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 const at = (m, x, y, z) => { m.position.set(x, y, z); return m; };
@@ -2541,6 +2544,9 @@ function update(dt) {
   flowT -= dt;
   if (flowT <= 0) { computeFlow(); flowT = 0.25; }
   for (const e of ents) {
+    // 霧の向こう（遠く）の人は描かない
+    const fd = Math.abs(e.pos.x - P.pos.x) + Math.abs(e.pos.z - P.pos.z);
+    e.g.visible = fd < 62;
     updEnt(e, dt);
     if (e.wheel && e.mode !== 'fly' && e.mode !== 'down' && e.mode !== 'getup') { sitPose(e.g); e.g.position.y = -0.3; }
     updateMark(e);
@@ -2623,7 +2629,7 @@ function markTex(kind) {
 }
 const MARK_MAT = { anger: new THREE.SpriteMaterial({ map: markTex('anger'), depthTest: false }), sweat: new THREE.SpriteMaterial({ map: markTex('sweat'), depthTest: false }), alert: new THREE.SpriteMaterial({ map: markTex('alert'), depthTest: false }) };
 function updateMark(e) {
-  const show = (e.mode === 'chase' || e.mode === 'stun' || e.mode === 'charge') && !(blending && e.mode === 'chase');
+  const show = e.g.visible && (e.mode === 'chase' || e.mode === 'stun' || e.mode === 'charge') && !(blending && e.mode === 'chase');
   if (!show) { if (e.mark) e.mark.visible = false; return; }
   const type = e.mode === 'charge' ? 'alert' : e.kind === 'P' ? 'anger' : 'sweat';
   if (!e.mark || e.mark.userData.type !== type) {
