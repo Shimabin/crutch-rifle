@@ -529,7 +529,7 @@ function genFloor(f) {
 
 // ================= three.js =================
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));   // 高解像度の画面でも重くなりすぎないように
 $('stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#dfeef0');
@@ -2040,7 +2040,9 @@ function audioInit() {
 }
 // 銃の効果音（もらった音源）：発射＝撃つ・ジャンプのとき、弾倉セット＝充填完了・弾を拾ったとき
 const SFX = { shot: { url: 'sfx/shot.mp3', vol: 0.18 }, reload: { url: 'sfx/reload.mp3', vol: 0.3 }, scream_m: { url: 'sfx/scream_m.mp3', vol: 0.22 }, scream_f: { url: 'sfx/scream_f.mp3', vol: 0.22 }, clear: { url: 'sfx/clear.mp3', vol: 0.4 }, winBgm: { url: 'sfx/win_bgm.mp3', vol: 0.35 } };
-for (const k in SFX) SFX[k].raw = typeof fetch !== 'function' ? null : fetch(SFX[k].url).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+// sfx フォルダに無ければ、同じ場所（index.html の横）も探す（GitHub にフォルダなしで上げても鳴るように）
+const getAudio = u => fetch(u).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+for (const k in SFX) SFX[k].raw = typeof fetch !== 'function' ? null : getAudio(SFX[k].url).then(a => a || getAudio(SFX[k].url.replace(/^sfx\//, '')));
 // クリア後の音楽：ジングルが鳴り終わってから流し、結果画面のあいだループ。もう一度遊ぶと止まる
 let bgmSrc = null;
 function playWinBgm(delay) {
